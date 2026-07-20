@@ -515,6 +515,184 @@
                 }
             });
 
+            // Video loading functions
+            function loadVideoFromFile(file) {
+                const url = URL.createObjectURL(file);
+                loadVideoFromUrl(url);
+            }
+
+            function loadVideoFromUrl(url) {
+                // Reset video state
+                stopVideo();
+
+                // Set up video element
+                videoElement.src = url;
+                videoElement.crossOrigin = "anonymous"; // Allow cross-origin images if needed
+
+                // Show loading state
+                videoInfoSpan.textContent = 'Loading video...';
+                videoControlsDiv.classList.add('hidden');
+
+                // Handle metadata loaded
+                videoElement.onloadedmetadata = () => {
+                    videoWidth = videoElement.videoWidth;
+                    videoHeight = videoElement.videoHeight;
+                    videoDuration = videoElement.duration;
+                    isVideoLoaded = true;
+
+                    // Update UI
+                    videoInfoSpan.textContent = `Loaded: ${videoWidth}×${videoHeight} @ ${videoDuration.toFixed(1)}s`;
+                    videoControlsDiv.classList.remove('hidden');
+                    enableVideoControls();
+
+                    // Reset timer
+                    timelineSlider.max = 100;
+                    timelineSlider.value = 0;
+                    updateTimeDisplay();
+
+                    // Start video playback automatically
+                    videoElement.play().then(() => {
+                        updatePlayPauseButton(true);
+                        startVideoRenderLoop();
+                    }).catch(err => {
+                        console.error('Playback failed:', err);
+                        videoInfoSpan.textContent = 'Playback failed - click Play to try again';
+                        updatePlayPauseButton(false);
+                    });
+                };
+
+                // Handle errors
+                videoElement.onerror = () => {
+                    videoInfoSpan.textContent = 'Error loading video';
+                    videoControlsDiv.classList.add('hidden');
+                    isVideoLoaded = false;
+                };
+
+                // Handle ended
+                videoElement.onended = () => {
+                    if (loopCheckbox.checked) {
+                        videoElement.currentTime = 0;
+                        videoElement.play();
+                    } else {
+                        updatePlayPauseButton(false);
+                        stopVideo();
+                    }
+                };
+
+                // Handle time updates for seek bar
+                videoElement.ontimeupdate = () => {
+                    if (!document.activeElement || document.activeElement !== timelineSlider) {
+                        // Only update if user isn't dragging the slider
+                        const percent = (videoElement.currentTime / videoDuration) * 100;
+                        timelineSlider.value = percent;
+                        updateTimeDisplay();
+                    }
+                };
+            }
+
+            function updateTimeDisplay() {
+                const currentTime = videoElement.currentTime;
+                const minutes = Math.floor(currentTime / 60);
+                const seconds = Math.floor(currentTime % 60);
+                const durationMinutes = Math.floor(videoDuration / 60);
+                const durationSeconds = Math.floor(videoDuration % 60);
+                timeDisplay.textContent =
+                    `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')} / ` +
+                    `${durationMinutes.toString().padStart(2, '0')}:${durationSeconds.toString().padStart(2, '0')}`;
+            }
+
+            function updatePlayPauseButton(isPlaying) {
+                if (isPlaying) {
+                    playPauseBtn.innerHTML = '⏸️ Pause';
+                } else {
+                    playPauseBtn.innerHTML = '▶️ Play';
+                }
+            }
+
+            function enableVideoControls() {
+                playPauseBtn.disabled = false;
+                stopBtn.disabled = false;
+                frameBackBtn.disabled = false;
+                frameForwardBtn.disabled = false;
+                timelineSlider.disabled = false;
+                speedSelect.disabled = false;
+                loopCheckbox.disabled = false;
+                volumeSlider.disabled = false;
+                muteCheckbox.disabled = false;
+            }
+
+            function disableVideoControls() {
+                playPauseBtn.disabled = true;
+                stopBtn.disabled = true;
+                frameBackBtn.disabled = true;
+                frameForwardBtn.disabled = true;
+                timelineSlider.disabled = true;
+                speedSelect.disabled = true;
+                loopCheckbox.disabled = true;
+                volumeSlider.disabled = true;
+                muteCheckbox.disabled = true;
+            }
+
+            function togglePlayPause() {
+                if (isVideoLoaded) {
+                    if (videoElement.paused) {
+                        videoElement.play().then(() => {
+                            updatePlayPauseButton(true);
+                            startVideoRenderLoop();
+                        }).catch(err => {
+                            console.error('Playback failed:', err);
+                            videoInfoSpan.textContent = 'Playback failed';
+                            updatePlayPauseButton(false);
+                        });
+                    } else {
+                        videoElement.pause();
+                        updatePlayPauseButton(false);
+                        stopVideoRenderLoop();
+                    }
+                }
+            }
+
+            function stopVideo() {
+                if (isVideoLoaded) {
+                    videoElement.pause();
+                    videoElement.currentTime = 0;
+                    updatePlayPauseButton(false);
+                    updateTimeDisplay();
+                    stopVideoRenderLoop();
+                }
+            }
+
+            function startVideoRenderLoop() {
+                if (animationFrameId) return; // Already running
+
+                function loop(timestamp) {
+                    // Limit to target frame rate
+                    if (timestamp - lastFrameTime < 1000 / targetFrameRate) {
+                        animationFrameId = requestAnimationFrame(loop);
+                        return;
+                    }
+
+                    lastFrameTime = timestamp;
+
+                    // Only redraw if video is playing and we have a new frame
+                    if (!videoElement.paused) {
+                        draw();
+                    }
+
+                    animationFrameId = requestAnimationFrame(loop);
+                }
+
+                animationFrameId = requestAnimationFrame(loop);
+            }
+
+            function stopVideoRenderLoop() {
+                if (animationFrameId) {
+                    cancelAnimationFrame(animationFrameId);
+                    animationFrameId = null;
+                }
+                lastFrameTime = 0;
+            }
+
             // Mouse event handlers for 3D camera control
             canvas3d.addEventListener('mousedown', (e) => {
                 isDragging = true;
@@ -926,7 +1104,7 @@
             }
 
             // Draw a rectangle for a tile (given row and column) (2D view)
-            function drawTile2D(row, col, fillColor) {
+            function drawTile2D(row, col, fillColor, videoFrame = null) {
                 const rows = parseInt(rowsInput.value);
                 const cols = parseInt(colsInput.value);
                 const tileWidthDeg = 360 / cols;
@@ -940,8 +1118,41 @@
                 const p1 = sphericalToPixel(longitudeLeft, latitudeTop, width2d, height2d);
                 const p2 = sphericalToPixel(longitudeRight, latitudeBottom, width2d, height2d);
 
-                ctx2d.fillStyle = fillColor;
-                ctx2d.fillRect(p1.x, p1.y, p2.x - p1.x, p2.y - p1.y);
+                if (videoFrame && isVideoLoaded) {
+                    // Calculate texture coordinates for this tile
+                    const texX1 = Math.floor((longitudeLeft + 180) / 360 * videoWidth);
+                    const texY1 = Math.floor((90 - latitudeTop) / 180 * videoHeight);
+                    const texX2 = Math.floor((longitudeRight + 180) / 360 * videoWidth);
+                    const texY2 = Math.floor((90 - latitudeBottom) / 180 * videoHeight);
+
+                    // Draw the video frame portion for this tile
+                    ctx2d.drawImage(
+                        videoFrame,
+                        texX1, texY1, texX2 - texX1, texY2 - texY1,
+                        p1.x, p1.y, p2.x - p1.x, p2.y - p1.y
+                    );
+
+                    // Optional: draw tile border if showing numbers
+                    if (showNumbersCheckbox.checked) {
+                        ctx2d.strokeStyle = 'rgba(255,255,255,0.3)';
+                        ctx2d.lineWidth = 1;
+                        ctx2d.strokeRect(p1.x, p1.y, p2.x - p1.x, p2.y - p1.y);
+                    }
+                } else {
+                    // Original solid color fill
+                    ctx2d.fillStyle = fillColor;
+                    ctx2d.fillRect(p1.x, p1.y, p2.x - p1.x, p2.y - p1.y);
+
+                    // Draw tile number if enabled
+                    if (showNumbersCheckbox.checked) {
+                        const tileNumber = row * cols + col + 1;
+                        ctx2d.fillStyle = 'white';
+                        ctx2d.font = '10px Arial';
+                        ctx2d.textAlign = 'center';
+                        ctx2d.textBaseline = 'middle';
+                        ctx2d.fillText(tileNumber, (p1.x + p2.x) / 2, (p1.y + p2.y) / 2);
+                    }
+                }
             }
 
             // Draw the viewport boundary polygon, handling antimeridian wraparound (2D view)
@@ -1041,32 +1252,62 @@
             }
 
             // Draw spherical cap (viewport) in 3D view
-            function drawSphericalCap3D(points) {
+            function drawSphericalCap3D(points, videoFrame = null) {
                 if (points.length < 3) return;
 
                 // Project all points to 2D
                 const projectedPoints = points.map(p => project3DTo2D(p.x, p.y, p.z));
 
-                // Draw filled polygon with transparency
-                ctx3d.fillStyle = 'rgba(0, 100, 255, 0.3)';
-                ctx3d.beginPath();
-                ctx3d.moveTo(projectedPoints[0].x, projectedPoints[0].y);
-                for (let i = 1; i < projectedPoints.length; i++) {
-                    ctx3d.lineTo(projectedPoints[i].x, projectedPoints[i].y);
-                }
-                ctx3d.closePath();
-                ctx3d.fill();
+                if (videoFrame && isVideoLoaded) {
+                    // For video texture, we'll use a different approach:
+                    // Draw the wireframe and then overlay with a textured version
+                    // Simple approach: draw filled polygon with video as pattern
 
-                // Draw outline
-                ctx3d.strokeStyle = 'blue';
-                ctx3d.lineWidth = 2;
-                ctx3d.beginPath();
-                ctx3d.moveTo(projectedPoints[0].x, projectedPoints[0].y);
-                for (let i = 1; i < projectedPoints.length; i++) {
-                    ctx3d.lineTo(projectedPoints[i].x, projectedPoints[i].y);
+                    // Create a pattern from the video frame
+                    const pattern = ctx3d.createPattern(videoFrame, 'repeat');
+                    ctx3d.fillStyle = pattern;
+
+                    // Draw filled polygon with texture
+                    ctx3d.beginPath();
+                    ctx3d.moveTo(projectedPoints[0].x, projectedPoints[0].y);
+                    for (let i = 1; i < projectedPoints.length; i++) {
+                        ctx3d.lineTo(projectedPoints[i].x, projectedPoints[i].y);
+                    }
+                    ctx3d.closePath();
+                    ctx3d.fill();
+
+                    // Draw outline
+                    ctx3d.strokeStyle = 'blue';
+                    ctx3d.lineWidth = 2;
+                    ctx3d.beginPath();
+                    ctx3d.moveTo(projectedPoints[0].x, projectedPoints[0].y);
+                    for (let i = 1; i < projectedPoints.length; i++) {
+                        ctx3d.lineTo(projectedPoints[i].x, projectedPoints[i].y);
+                    }
+                    ctx3d.closePath();
+                    ctx3d.stroke();
+                } else {
+                    // Original solid color fill
+                    ctx3d.fillStyle = 'rgba(0, 100, 255, 0.3)';
+                    ctx3d.beginPath();
+                    ctx3d.moveTo(projectedPoints[0].x, projectedPoints[0].y);
+                    for (let i = 1; i < projectedPoints.length; i++) {
+                        ctx3d.lineTo(projectedPoints[i].x, projectedPoints[i].y);
+                    }
+                    ctx3d.closePath();
+                    ctx3d.fill();
+
+                    // Draw outline
+                    ctx3d.strokeStyle = 'blue';
+                    ctx3d.lineWidth = 2;
+                    ctx3d.beginPath();
+                    ctx3d.moveTo(projectedPoints[0].x, projectedPoints[0].y);
+                    for (let i = 1; i < projectedPoints.length; i++) {
+                        ctx3d.lineTo(projectedPoints[i].x, projectedPoints[i].y);
+                    }
+                    ctx3d.closePath();
+                    ctx3d.stroke();
                 }
-                ctx3d.closePath();
-                ctx3d.stroke();
             }
 
             // Draw center point in 3D view
