@@ -1,0 +1,1177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>360° Video Viewport Simulator</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f0f0f0;
+        }
+        #controls {
+            background-color: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+
+        .control-section {
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 1px solid #eee;
+        }
+
+        .control-section:last-child {
+            border-bottom: none;
+            margin-bottom: 0;
+        }
+
+        .section-title {
+            font-size: 1.1em;
+            font-weight: bold;
+            margin-bottom: 10px;
+            color: #333;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .video-controls {
+            background-color: #f8f9fa;
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 15px;
+        }
+
+        .video-controls.hidden {
+            display: none;
+        }
+
+        .control-row {
+            display: flex;
+            align-items: center;
+            margin-bottom: 10px;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .control-label {
+            min-width: 120px;
+            font-weight: bold;
+        }
+
+        .control-inputs {
+            flex: 1;
+            min-width: 200px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .slider-container {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex: 1;
+            min-width: 200px;
+        }
+
+        .slider-label {
+            min-width: 60px;
+            text-align: center;
+            font-family: monospace;
+        }
+        .control-group {
+            margin-bottom: 15px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        input[type="range"] {
+            width: 200px;
+        }
+        input[type="number"] {
+            width: 60px;
+            margin-left: 10px;
+        }
+        #views {
+            display: flex;
+            gap: 20px;
+            justify-content: center;
+        }
+        .view-panel {
+            background-color: white;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            text-align: center;
+            flex: 1;
+        }
+        .view-panel canvas {
+            border: 1px solid #ccc;
+            background-color: white;
+            margin: 0 auto 10px auto;
+            display: block;
+        }
+        .view-label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: bold;
+        }
+        #readout {
+            background-color: white;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            margin-top: 20px;
+            font-family: monospace;
+        }
+        .readout-line {
+            margin-bottom: 5px;
+        }
+    </style>
+</head>
+<body>
+    <div id="controls">
+        <div class="control-section">
+            <div class="section-title">📹 Video Source</div>
+            <div class="control-row">
+                <label class="control-label">Video File:</label>
+                <div class="control-inputs">
+                    <input type="file" id="videoInput" accept="video/*">
+                    <span class="tooltip">Load 360° equirectangular video
+                        <span class="tooltiptext">Supported formats: MP4, WebM, OGG with H.264, VP8, VP9, or AV1 codecs</span>
+                    </span>
+                </div>
+            </div>
+            <div class="control-row">
+                <label class="control-label">OR Video URL:</label>
+                <div class="control-inputs">
+                    <input type="text" id="videoUrl" placeholder="Enter video URL..." style="flex: 1; min-width: 200px; padding: 8px;">
+                    <button id="loadUrlBtn" class="small-btn">Load</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="control-section">
+            <div class="section-title">▶️ Video Controls</div>
+            <div id="videoControls" class="video-controls hidden">
+                <div class="control-row">
+                    <button id="playPauseBtn" disabled>▶️ Play</button>
+                    <button id="stopBtn" class="small-btn" disabled>⏹️ Stop</button>
+                    <button id="frameBackBtn" class="small-btn" disabled>⏪ Frame</button>
+                    <button id="frameForwardBtn" class="small-btn" disabled>⏩ Frame</button>
+                </div>
+                <div class="control-row">
+                    <label class="control-label">Position:</label>
+                    <div class="control-inputs">
+                        <input type="range" id="timelineSlider" min="0" max="100" value="0" style="flex: 1; min-width: 150px;">
+                        <span id="timeDisplay" class="slider-label">0:00 / 0:00</span>
+                    </div>
+                </div>
+                <div class="control-row">
+                    <label class="control-label">Playback Speed:</label>
+                    <div class="control-inputs">
+                        <select id="speedSelect">
+                            <option value="0.25">0.25x</option>
+                            <option value="0.5">0.5x</option>
+                            <option value="1" selected>1x</option>
+                            <option value="1.5">1.5x</option>
+                            <option value="2">2x</option>
+                        </select>
+                        <label style="margin-left: 10px; font-weight: normal;">
+                            <input type="checkbox" id="loopCheckbox"> Loop
+                        </label>
+                    </div>
+                </div>
+                <div class="control-row">
+                    <label class="control-label">Volume:</label>
+                    <div class="control-inputs">
+                        <input type="range" id="volumeSlider" min="0" max="1" step="0.1" value="1" style="width: 100px;">
+                        <span id="volumeLabel" class="slider-label">100%</span>
+                        <label style="margin-left: 10px; font-weight: normal;">
+                            <input type="checkbox" id="muteCheckbox"> Mute
+                        </label>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="control-section">
+            <div class="section-title">🎯 Viewport Controls</div>
+            <div class="control-row">
+                <label class="control-label">Yaw (°)</label>
+                <div class="control-inputs">
+                    <div class="slider-container">
+                        <input type="range" id="yawSlider" min="-180" max="180" value="0">
+                        <span class="slider-label" id="yawValue">0</span>°
+                        <input type="number" id="yawNumber" min="-180" max="180" value="0">
+                    </div>
+                </div>
+            </div>
+            <div class="control-row">
+                <label class="control-label">Pitch (°)</label>
+                <div class="control-inputs">
+                    <div class="slider-container">
+                        <input type="range" id="pitchSlider" min="-90" max="90" value="0">
+                        <span class="slider-label" id="pitchValue">0</span>°
+                        <input type="number" id="pitchNumber" min="-90" max="90" value="0">
+                    </div>
+                </div>
+            </div>
+            <div class="control-row">
+                <label class="control-label">Roll (°)</label>
+                <div class="control-inputs">
+                    <div class="slider-container">
+                        <input type="range" id="rollSlider" min="-180" max="180" value="0">
+                        <span class="slider-label" id="rollValue">0</span>°
+                        <input type="number" id="rollNumber" min="-180" max="180" value="0">
+                    </div>
+                </div>
+            </div>
+            <div class="control-row">
+                <label class="control-label">FoV Radius (°)</label>
+                <div class="control-inputs">
+                    <div class="slider-container">
+                        <input type="range" id="fovSlider" min="0" max="180" value="50">
+                        <span class="slider-label" id="fovValue">50</span>°
+                        <input type="number" id="fovNumber" min="0" max="180" value="50">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="control-section">
+            <div class="section-title">🧱 Tile Grid</div>
+            <div class="control-row">
+                <label class="control-label">Tile Rows</label>
+                <div class="control-inputs">
+                    <input type="number" id="rowsInput" min="1" value="10" style="width: 80px;">
+                    <span id="rowsValue">10</span>
+                </div>
+            </div>
+            <div class="control-row">
+                <label class="control-label">Tile Columns</label>
+                <div class="control-inputs">
+                    <input type="number" id="colsInput" min="1" value="20" style="width: 80px;">
+                    <span id="colsValue">20</span>
+                </div>
+            </div>
+            <div class="control-row">
+                <label class="control-label">
+                    <input type="checkbox" id="circularCheckbox" checked>
+                    <span class="tooltip">Circular FoV
+                        <span class="tooltiptext">When checked: circular viewport (spherical cap)<br>When unchecked: square viewport (better for showing roll effect)</span>
+                    </span>
+                </input>
+                </label>
+            </div>
+        </div>
+
+        <div class="control-section">
+            <div class="section-title">🎨 View Options</div>
+            <div class="control-row">
+                <label class="control-label">
+                    <input type="checkbox" id="showGridCheckbox" checked>
+                    Show Grid
+                </label>
+                <label class="control-label" style="margin-left: 20px;">
+                    <input type="checkbox" id="showNumbersCheckbox" checked>
+                    Show Tile Numbers
+                </label>
+                <label class="control-label" style="margin-left: 20px;">
+                    <input type="checkbox" id="showCenterCheckbox" checked>
+                    Show Center Point
+                </label>
+            </div>
+            <div class="control-row">
+                <label class="control-label">
+                    <input type="checkbox" id="show3dGridCheckbox" checked>
+                    Show 3D Grid
+                </label>
+                <label class="control-label" style="margin-left: 20px;">
+                    <input type="checkbox" id="resetViewBtn" class="small-btn"> Reset View
+                </label>
+            </div>
+        </div>
+    </div>
+    <div id="views">
+        <div class="view-panel">
+            <div class="view-label">2D Equirectangular View</div>
+            <canvas id="canvas2d" width="400" height="200"></canvas>
+        </div>
+        <div class="view-panel">
+            <div class="view-label">3D Viewport (Spherical Cap)</div>
+            <canvas id="canvas3d" width="400" height="400"></canvas>
+        </div>
+    </div>
+    <div id="readout">
+        <div class="readout-line">Center: <span id="centerLonLat">(0.00°, 0.00°)</span></div>
+        <div class="readout-line">Tile Grid: <span id="gridSize">10 rows × 20 cols</span></div>
+        <div class="readout-line">Tiles in Viewport: <span id="tileCount">0</span></div>
+        <div class="readout-line">Tile Numbers: <span id="tileNumbers">None</span></div>
+        <div class="readout-line" id="videoInfo" style="font-size: 0.9em; color: #666; margin-top: 10px;">No video loaded</div>
+    </div>
+
+    <script>
+        (function() {
+            // 2D Canvas setup (equirectangular view)
+            const canvas2d = document.getElementById('canvas2d');
+            const ctx2d = canvas2d.getContext('2d');
+            const width2d = canvas2d.width;
+            const height2d = canvas2d.height;
+
+            // 3D Canvas setup (spherical cap view)
+            const canvas3d = document.getElementById('canvas3d');
+            const ctx3d = canvas3d.getContext('2d');
+            const width3d = canvas3d.width;
+            const height3d = canvas3d.height;
+
+            // Video elements
+            const videoElement = document.createElement('video');
+            videoElement.style.display = 'none'; // Hide the video element, we'll draw to canvas
+            document.body.appendChild(videoElement);
+
+            const offscreenCanvas = document.createElement('canvas');
+            const offscreenCtx = offscreenCanvas.getContext('2d');
+
+            // UI elements
+            const yawSlider = document.getElementById('yawSlider');
+            const yawNumber = document.getElementById('yawNumber');
+            const yawValueSpan = document.getElementById('yawValue');
+            const pitchSlider = document.getElementById('pitchSlider');
+            const pitchNumber = document.getElementById('pitchNumber');
+            const pitchValueSpan = document.getElementById('pitchValue');
+            const rollSlider = document.getElementById('rollSlider');
+            const rollNumber = document.getElementById('rollNumber');
+            const rollValueSpan = document.getElementById('rollValue');
+            const fovSlider = document.getElementById('fovSlider');
+            const fovNumber = document.getElementById('fovNumber');
+            const fovValueSpan = document.getElementById('fovValue');
+            const rowsInput = document.getElementById('rowsInput');
+            const colsInput = document.getElementById('colsInput');
+            const rowsValueSpan = document.getElementById('rowsValue');
+            const colsValueSpan = document.getElementById('colsValue');
+            const circularCheckbox = document.getElementById('circularCheckbox');
+            const centerLonLatSpan = document.getElementById('centerLonLat');
+            const gridSizeSpan = document.getElementById('gridSize');
+            const tileCountSpan = document.getElementById('tileCount');
+            const tileNumbersSpan = document.getElementById('tileNumbers');
+            const videoInfoSpan = document.getElementById('videoInfo');
+            const showGridCheckbox = document.getElementById('showGridCheckbox');
+            const showNumbersCheckbox = document.getElementById('showNumbersCheckbox');
+            const showCenterCheckbox = document.getElementById('showCenterCheckbox');
+            const show3dGridCheckbox = document.getElementById('show3dGridCheckbox');
+            const resetViewBtn = document.getElementById('resetViewBtn');
+
+            // Video controls
+            const videoInput = document.getElementById('videoInput');
+            const videoUrl = document.getElementById('videoUrl');
+            const loadUrlBtn = document.getElementById('loadUrlBtn');
+            const playPauseBtn = document.getElementById('playPauseBtn');
+            const stopBtn = document.getElementById('stopBtn');
+            const frameBackBtn = document.getElementById('frameBackBtn');
+            const frameForwardBtn = document.getElementById('frameForwardBtn');
+            const timelineSlider = document.getElementById('timelineSlider');
+            const timeDisplay = document.getElementById('timeDisplay');
+            const speedSelect = document.getElementById('speedSelect');
+            const loopCheckbox = document.getElementById('loopCheckbox');
+            const volumeSlider = document.getElementById('volumeSlider');
+            const volumeLabel = document.getElementById('volumeLabel');
+            const muteCheckbox = document.getElementById('muteCheckbox');
+            const videoControlsDiv = document.getElementById('videoControls');
+
+            // Camera state for 3D view
+            let cameraAzimuth = 0;    // horizontal rotation (degrees)
+            let cameraElevation = 20; // vertical elevation (degrees)
+            let isDragging = false;
+            let lastMouseX = 0;
+            let lastMouseY = 0;
+
+            // Video state
+            let isVideoLoaded = false;
+            let videoWidth = 0;
+            let videoHeight = 0;
+            let videoDuration = 0;
+            let animationFrameId = null;
+            let lastFrameTime = 0;
+            const targetFrameRate = 30; // Target FPS for video frame updates
+
+            // Sync sliders and number inputs
+            function syncSliderAndNumber(slider, numberInput, valueSpan) {
+                slider.addEventListener('input', () => {
+                    numberInput.value = slider.value;
+                    valueSpan.textContent = slider.value;
+                    draw();
+                });
+                numberInput.addEventListener('input', () => {
+                    slider.value = numberInput.value;
+                    valueSpan.textContent = numberInput.value;
+                    draw();
+                });
+            }
+
+            syncSliderAndNumber(yawSlider, yawNumber, yawValueSpan);
+            syncSliderAndNumber(pitchSlider, pitchNumber, pitchValueSpan);
+            syncSliderAndNumber(rollSlider, rollNumber, rollValueSpan);
+            syncSliderAndNumber(fovSlider, fovNumber, fovValueSpan);
+
+            rowsInput.addEventListener('input', () => {
+                rowsValueSpan.textContent = rowsInput.value;
+                draw();
+            });
+            colsInput.addEventListener('input', () => {
+                colsValueSpan.textContent = colsInput.value;
+                draw();
+            });
+            circularCheckbox.addEventListener('change', draw);
+            showGridCheckbox.addEventListener('change', draw);
+            showNumbersCheckbox.addEventListener('change', draw);
+            showCenterCheckbox.addEventListener('change', draw);
+            show3dGridCheckbox.addEventListener('change', draw);
+            resetViewBtn.addEventListener('click', () => {
+                cameraAzimuth = 0;
+                cameraElevation = 20;
+                draw();
+            });
+
+            // Video controls
+            videoInput.addEventListener('change', (e) => {
+                const file = e.target.files[0];
+                if (file) {
+                    loadVideoFromFile(file);
+                }
+            });
+
+            loadUrlBtn.addEventListener('click', () => {
+                const url = videoUrl.value.trim();
+                if (url) {
+                    loadVideoFromUrl(url);
+                }
+            });
+
+            playPauseBtn.addEventListener('click', togglePlayPause);
+            stopBtn.addEventListener('click', stopVideo);
+            frameBackBtn.addEventListener('click', () => {
+                if (isVideoLoaded && !videoElement.paused) {
+                    videoElement.pause();
+                }
+                videoElement.currentTime = Math.max(0, videoElement.currentTime - (1/videoElement.playbackRate));
+                updateTimeDisplay();
+                if (!videoElement.paused) {
+                    videoElement.play();
+                }
+                draw(); // Redraw immediately for frame stepping
+            });
+            frameForwardBtn.addEventListener('click', () => {
+                if (isVideoLoaded && !videoElement.paused) {
+                    videoElement.pause();
+                }
+                videoElement.currentTime = Math.min(videoDuration, videoElement.currentTime + (1/videoElement.playbackRate));
+                updateTimeDisplay();
+                if (!videoElement.paused) {
+                    videoElement.play();
+                }
+                draw(); // Redraw immediately for frame stepping
+            });
+
+            timelineSlider.addEventListener('input', (e) => {
+                if (isVideoLoaded) {
+                    const time = (e.target.value / 100) * videoDuration;
+                    videoElement.currentTime = time;
+                    updateTimeDisplay();
+                }
+            });
+
+            speedSelect.addEventListener('change', () => {
+                if (isVideoLoaded) {
+                    videoElement.playbackRate = parseFloat(speedSelect.value);
+                }
+            });
+
+            loopCheckbox.addEventListener('change', () => {
+                if (isVideoLoaded) {
+                    videoElement.loop = loopCheckbox.checked;
+                }
+            });
+
+            volumeSlider.addEventListener('input', (e) => {
+                if (isVideoLoaded) {
+                    videoElement.volume = parseFloat(e.target.value);
+                    volumeLabel.textContent = Math.round(parseFloat(e.target.value) * 100) + '%';
+                }
+            });
+
+            muteCheckbox.addEventListener('change', () => {
+                if (isVideoLoaded) {
+                    videoElement.muted = muteCheckbox.checked;
+                }
+            });
+
+            // Mouse event handlers for 3D camera control
+            canvas3d.addEventListener('mousedown', (e) => {
+                isDragging = true;
+                lastMouseX = e.clientX;
+                lastMouseY = e.clientY;
+            });
+
+            canvas3d.addEventListener('mousemove', (e) => {
+                if (!isDragging) return;
+                const dx = e.clientX - lastMouseX;
+                const dy = e.clientY - lastMouseY;
+                cameraAzimuth += dx * 0.5; // sensitivity
+                cameraElevation -= dy * 0.5; // inverted for natural feel
+                // Clamp elevation to avoid flipping
+                cameraElevation = Math.max(-89, Math.min(89, cameraElevation));
+                lastMouseX = e.clientX;
+                lastMouseY = e.clientY;
+                draw();
+            });
+
+            canvas3d.addEventListener('mouseup', () => {
+                isDragging = false;
+            });
+
+            canvas3d.addEventListener('mouseleave', () => {
+                isDragging = false;
+            });
+
+            // Sync sliders and number inputs
+            function syncSliderAndNumber(slider, numberInput, valueSpan) {
+                slider.addEventListener('input', () => {
+                    numberInput.value = slider.value;
+                    valueSpan.textContent = slider.value;
+                    draw();
+                });
+                numberInput.addEventListener('input', () => {
+                    slider.value = numberInput.value;
+                    valueSpan.textContent = numberInput.value;
+                    draw();
+                });
+            }
+
+            syncSliderAndNumber(yawSlider, yawNumber, yawValueSpan);
+            syncSliderAndNumber(pitchSlider, pitchNumber, pitchValueSpan);
+            syncSliderAndNumber(rollSlider, rollNumber, rollValueSpan);
+            syncSliderAndNumber(fovSlider, fovNumber, fovValueSpan);
+
+            rowsInput.addEventListener('input', () => {
+                rowsValueSpan.textContent = rowsInput.value;
+                draw();
+            });
+            colsInput.addEventListener('input', () => {
+                colsValueSpan.textContent = colsInput.value;
+                draw();
+            });
+            circularCheckbox.addEventListener('change', draw);
+
+            // Mouse event handlers for 3D camera control
+            canvas3d.addEventListener('mousedown', (e) => {
+                isDragging = true;
+                lastMouseX = e.clientX;
+                lastMouseY = e.clientY;
+            });
+
+            canvas3d.addEventListener('mousemove', (e) => {
+                if (!isDragging) return;
+                const dx = e.clientX - lastMouseX;
+                const dy = e.clientY - lastMouseY;
+                cameraAzimuth += dx * 0.5; // sensitivity
+                cameraElevation -= dy * 0.5; // inverted for natural feel
+                // Clamp elevation to avoid flipping
+                cameraElevation = Math.max(-89, Math.min(89, cameraElevation));
+                lastMouseX = e.clientX;
+                lastMouseY = e.clientY;
+                draw();
+            });
+
+            canvas3d.addEventListener('mouseup', () => {
+                isDragging = false;
+            });
+
+            canvas3d.addEventListener('mouseleave', () => {
+                isDragging = false;
+            });
+
+            // Math helpers
+            function degToRad(deg) {
+                return deg * Math.PI / 180;
+            }
+
+            function radToDeg(rad) {
+                return rad * 180 / Math.PI;
+            }
+
+            // Step 1: Yaw/pitch -> 3D gaze vector (center point)
+            function yawPitchToVector(yaw, pitch) {
+                const yawRad = degToRad(yaw);
+                const pitchRad = degToRad(pitch);
+                return {
+                    x: Math.cos(pitchRad) * Math.sin(yawRad),
+                    y: Math.sin(pitchRad),
+                    z: Math.cos(pitchRad) * Math.cos(yawRad)
+                };
+            }
+
+            // Step 2: Convert back to spherical coords (longitude, latitude in degrees)
+            function vectorToSpherical(x, y, z) {
+                const longitude = Math.atan2(x, z); // radians
+                const latitude = Math.asin(y); // radians
+                return {
+                    longitude: radToDeg(longitude),
+                    latitude: radToDeg(latitude)
+                };
+            }
+
+            // Step 3: Equirectangular pixel mapping (2D view)
+            function sphericalToPixel(longitude, latitude, w, h) {
+                const x = ((longitude + 180) / 360) * w;
+                const y = ((90 - latitude) / 180) * h;
+                return { x, y };
+            }
+
+            // 3D to 2D projection (simple perspective)
+            function project3DTo2D(x, y, z, cameraDistance = 3) {
+                // Camera position (spherical coordinates)
+                const camRad = degToRad(cameraElevation);
+                const camAzim = degToRad(cameraAzimuth);
+                const camX = Math.cos(camRad) * Math.sin(camAzim) * cameraDistance;
+                const camY = Math.sin(camRad) * cameraDistance;
+                const camZ = Math.cos(camRad) * Math.cos(camAzim) * cameraDistance;
+
+                // Vector from camera to point
+                const vx = x - camX;
+                const vy = y - camY;
+                const vz = z - camZ;
+
+                // Simple perspective projection (divide by z)
+                const scale = 200 / (cameraDistance + vz); // adjust scale factor
+                const px = vx * scale + width3d / 2;
+                const py = -vy * scale + height3d / 2; // negate y for screen coordinates
+
+                return { x: px, y: py, z: vz }; // return z for depth testing
+            }
+
+            // Step 4: Tile grid
+            function getTileIndex(longitude, latitude, rows, cols) {
+                const tileWidthDeg = 360 / cols;
+                const tileHeightDeg = 180 / rows;
+                const column = Math.floor((longitude + 180) / tileWidthDeg);
+                const row = Math.floor((90 - latitude) / tileHeightDeg);
+                // Clamp to valid range (in case of floating point errors at edges)
+                const clampedCol = Math.max(0, Math.min(cols - 1, column));
+                const clampedRow = Math.max(0, Math.min(rows - 1, row));
+                return clampedRow * cols + clampedCol + 1; // 1-indexed
+            }
+
+            // Helper rotation functions
+            function rotateX(v, angle) {
+                const cos = Math.cos(angle);
+                const sin = Math.sin(angle);
+                return {
+                    x: v.x,
+                    y: v.y * cos - v.z * sin,
+                    z: v.y * sin + v.z * cos
+                };
+            }
+
+            function rotateY(v, angle) {
+                const cos = Math.cos(angle);
+                const sin = Math.sin(angle);
+                return {
+                    x: v.x * cos + v.z * sin,
+                    y: v.y,
+                    z: -v.x * sin + v.z * cos
+                };
+            }
+
+            function rotateZ(v, angle) {
+                const cos = Math.cos(angle);
+                const sin = Math.sin(angle);
+                return {
+                    x: v.x * cos - v.y * sin,
+                    y: v.x * sin + v.y * cos,
+                    z: v.z
+                };
+            }
+
+            // Step 5 & 6: Viewport rim tracing (returns 3D points on unit sphere)
+            function traceViewportRim3D(yaw, pitch, roll, fovRadius, mode, subdivisions = 72) {
+                const points = [];
+                const fovRad = degToRad(fovRadius);
+                const yawRad = degToRad(yaw);
+                const pitchRad = degToRad(pitch);
+                const rollRad = degToRad(roll);
+
+                if (mode === 'circular') {
+                    for (let i = 0; i <= subdivisions; i++) {
+                        const t = (i / subdivisions) * 2 * Math.PI;
+                        // Local point on unit sphere before rotation
+                        let x_local = Math.sin(fovRad) * Math.cos(t);
+                        let y_local = Math.sin(fovRad) * Math.sin(t);
+                        let z_local = Math.cos(fovRad);
+
+                        // Apply roll (rotate around forward/z axis)
+                        const x1 = x_local * Math.cos(rollRad) - y_local * Math.sin(rollRad);
+                        const y1 = x_local * Math.sin(rollRad) + y_local * Math.cos(rollRad);
+                        const z1 = z_local;
+
+                        // Apply pitch (rotate around x axis)
+                        const y2 = y1 * Math.cos(pitchRad) - z1 * Math.sin(pitchRad);
+                        const z2 = y1 * Math.sin(pitchRad) + z1 * Math.cos(pitchRad);
+                        const x2 = x1;
+
+                        // Apply yaw (rotate around y axis)
+                        const x3 = x2 * Math.cos(yawRad) + z2 * Math.sin(yawRad);
+                        const z3 = -x2 * Math.sin(yawRad) + z2 * Math.cos(yawRad);
+                        const y3 = y2;
+
+                        points.push({ x: x3, y: y3, z: z3 });
+                    }
+                } else { // rectangular
+                    const halfWidth = fovRad; // in radians
+                    const edgePoints = 20;
+                    // Bottom edge: y = -halfWidth, x from -halfWidth to halfWidth
+                    for (let i = 0; i <= edgePoints; i++) {
+                        const x_local = -halfWidth + (2 * halfWidth * i) / edgePoints;
+                        const y_local = -halfWidth;
+                        const norm = Math.sqrt(x_local * x_local + y_local * y_local + 1);
+                        x_local /= norm;
+                        y_local /= norm;
+                        z_local = 1 / norm;
+
+                        const x1 = x_local * Math.cos(rollRad) - y_local * Math.sin(rollRad);
+                        const y1 = x_local * Math.sin(rollRad) + y_local * Math.cos(rollRad);
+                        const z1 = z_local;
+
+                        const y2 = y1 * Math.cos(pitchRad) - z1 * Math.sin(pitchRad);
+                        const z2 = y1 * Math.sin(pitchRad) + z1 * Math.cos(pitchRad);
+                        const x2 = x1;
+
+                        const x3 = x2 * Math.cos(yawRad) + z2 * Math.sin(yawRad);
+                        const z3 = -x2 * Math.sin(yawRad) + z2 * Math.cos(yawRad);
+                        const y3 = y2;
+
+                        points.push({ x: x3, y: y3, z: z3 });
+                    }
+                    // Right edge: x = halfWidth, y from -halfWidth to halfWidth
+                    for (let i = 0; i <= edgePoints; i++) {
+                        const x_local = halfWidth;
+                        const y_local = -halfWidth + (2 * halfWidth * i) / edgePoints;
+                        const norm = Math.sqrt(x_local * x_local + y_local * y_local + 1);
+                        x_local /= norm;
+                        y_local /= norm;
+                        z_local = 1 / norm;
+
+                        const x1 = x_local * Math.cos(rollRad) - y_local * Math.sin(rollRad);
+                        const y1 = x_local * Math.sin(rollRad) + y_local * Math.cos(rollRad);
+                        const z1 = z_local;
+
+                        const y2 = y1 * Math.cos(pitchRad) - z1 * Math.sin(pitchRad);
+                        const z2 = y1 * Math.sin(pitchRad) + z1 * Math.cos(pitchRad);
+                        const x2 = x1;
+
+                        const x3 = x2 * Math.cos(yawRad) + z2 * Math.sin(yawRad);
+                        const z3 = -x2 * Math.sin(yawRad) + z2 * Math.cos(yawRad);
+                        const y3 = y2;
+
+                        points.push({ x: x3, y: y3, z: z3 });
+                    }
+                    // Top edge: y = halfWidth, x from halfWidth to -halfWidth
+                    for (let i = 0; i <= edgePoints; i++) {
+                        const x_local = halfWidth - (2 * halfWidth * i) / edgePoints;
+                        const y_local = halfWidth;
+                        const norm = Math.sqrt(x_local * x_local + y_local * y_local + 1);
+                        x_local /= norm;
+                        y_local /= norm;
+                        z_local = 1 / norm;
+
+                        const x1 = x_local * Math.cos(rollRad) - y_local * Math.sin(rollRad);
+                        const y1 = x_local * Math.sin(rollRad) + y_local * Math.cos(rollRad);
+                        const z1 = z_local;
+
+                        const y2 = y1 * Math.cos(pitchRad) - z1 * Math.sin(pitchRad);
+                        const z2 = y1 * Math.sin(pitchRad) + z1 * Math.cos(pitchRad);
+                        const x2 = x1;
+
+                        const x3 = x2 * Math.cos(yawRad) + z2 * Math.sin(yawRad);
+                        const z3 = -x2 * Math.sin(yawRad) + z2 * Math.cos(yawRad);
+                        const y3 = y2;
+
+                        points.push({ x: x3, y: y3, z: z3 });
+                    }
+                    // Left edge: x = -halfWidth, y from halfWidth to -halfWidth
+                    for (let i = 0; i <= edgePoints; i++) {
+                        const x_local = -halfWidth;
+                        const y_local = halfWidth - (2 * halfWidth * i) / edgePoints;
+                        const norm = Math.sqrt(x_local * x_local + y_local * y_local + 1);
+                        x_local /= norm;
+                        y_local /= norm;
+                        z_local = 1 / norm;
+
+                        const x1 = x_local * Math.cos(rollRad) - y_local * Math.sin(rollRad);
+                        const y1 = x_local * Math.sin(rollRad) + y_local * Math.cos(rollRad);
+                        const z1 = z_local;
+
+                        const y2 = y1 * Math.cos(pitchRad) - z1 * Math.sin(pitchRad);
+                        const z2 = y1 * Math.sin(pitchRad) + z1 * Math.cos(pitchRad);
+                        const x2 = x1;
+
+                        const x3 = x2 * Math.cos(yawRad) + z2 * Math.sin(yawRad);
+                        const z3 = -x2 * Math.sin(yawRad) + z2 * Math.cos(yawRad);
+                        const y3 = y2;
+
+                        points.push({ x: x3, y: y3, z: z3 });
+                    }
+                }
+                return points;
+            }
+
+            // Viewport rim tracing for 2D equirectangular view (returns longitude/latitude points)
+            function traceViewportRim(yaw, pitch, roll, fovRadius, mode, subdivisions = 72) {
+                const points3D = traceViewportRim3D(yaw, pitch, roll, fovRadius, mode, subdivisions);
+                return points3D.map(p => {
+                    const spherical = vectorToSpherical(p.x, p.y, p.z);
+                    return { longitude: spherical.longitude, latitude: spherical.latitude };
+                });
+            }
+
+            // Step 7: Tile membership test (unchanged from 2D version)
+            function isTileInViewport(tileLon, tileLat, viewportCenterLon, viewportCenterLat, fovRadius, mode, yaw, pitch, roll) {
+                if (mode === 'circular') {
+                    // Convert to radians for distance calculation
+                    const lat1 = degToRad(viewportCenterLat);
+                    const lon1 = degToRad(viewportCenterLon);
+                    const lat2 = degToRad(tileLat);
+                    const lon2 = degToRad(tileLon);
+
+                    // Angular distance formula
+                    const distance = Math.acos(
+                        Math.sin(lat1) * Math.sin(lat2) +
+                        Math.cos(lat1) * Math.cos(lat2) * Math.cos(lon2 - lon1)
+                    );
+                    return distance <= degToRad(fovRadius);
+                } else { // rectangular
+                    // Convert tile center to vector
+                    const v = yawPitchToVector(tileLon, tileLat);
+                    // Apply inverse rotations: first inverse yaw, then inverse pitch, then inverse roll
+                    const v1 = rotateY(v, -degToRad(yaw));
+                    const v2 = rotateX(v1, -degToRad(pitch));
+                    const v3 = rotateZ(v2, -degToRad(roll));
+                    if (v3.z <= 0) return false; // behind the viewport
+                    const gx = v3.x / v3.z;
+                    const gy = v3.y / v3.z;
+                    const bound = Math.tan(degToRad(fovRadius));
+                    return Math.abs(gx) <= bound && Math.abs(gy) <= bound;
+                }
+            }
+
+            // Draw the background grid (2D equirectangular view)
+            function drawGrid2D() {
+                ctx2d.strokeStyle = '#e0e0e0';
+                ctx2d.lineWidth = 1;
+                const rows = parseInt(rowsInput.value);
+                const cols = parseInt(colsInput.value);
+
+                // Vertical lines (longitude lines)
+                for (let i = 0; i <= cols; i++) {
+                    const longitude = -180 + i * (360 / cols);
+                    const x1 = sphericalToPixel(longitude, -90, width2d, height2d).x;
+                    const x2 = sphericalToPixel(longitude, 90, width2d, height2d).x;
+                    ctx2d.beginPath();
+                    ctx2d.moveTo(x1, 0);
+                    ctx2d.lineTo(x2, height2d);
+                    ctx2d.stroke();
+                }
+
+                // Horizontal lines (latitude lines)
+                for (let j = 0; j <= rows; j++) {
+                    const latitude = -90 + j * (180 / rows);
+                    const y1 = sphericalToPixel(-180, latitude, width2d, height2d).y;
+                    const y2 = sphericalToPixel(180, latitude, width2d, height2d).y;
+                    ctx2d.beginPath();
+                    ctx2d.moveTo(0, y1);
+                    ctx2d.lineTo(width2d, y2);
+                    ctx2d.stroke();
+                }
+            }
+
+            // Draw a point at given longitude/latitude (2D view)
+            function drawPoint2D(longitude, latitude, size, color) {
+                const pixel = sphericalToPixel(longitude, latitude, width2d, height2d);
+                ctx2d.fillStyle = color;
+                ctx2d.beginPath();
+                ctx2d.arc(pixel.x, pixel.y, size, 0, 2 * Math.PI);
+                ctx2d.fill();
+            }
+
+            // Draw an X at given longitude/latitude (2D view)
+            function drawX2D(longitude, latitude, size, color) {
+                const pixel = sphericalToPixel(longitude, latitude, width2d, height2d);
+                ctx2d.strokeStyle = color;
+                ctx2d.lineWidth = 2;
+                ctx2d.beginPath();
+                ctx2d.moveTo(pixel.x - size, pixel.y - size);
+                ctx2d.lineTo(pixel.x + size, pixel.y + size);
+                ctx2d.moveTo(pixel.x + size, pixel.y - size);
+                ctx2d.lineTo(pixel.x - size, pixel.y + size);
+                ctx2d.stroke();
+            }
+
+            // Draw a rectangle for a tile (given row and column) (2D view)
+            function drawTile2D(row, col, fillColor) {
+                const rows = parseInt(rowsInput.value);
+                const cols = parseInt(colsInput.value);
+                const tileWidthDeg = 360 / cols;
+                const tileHeightDeg = 180 / rows;
+
+                const longitudeLeft = -180 + col * tileWidthDeg;
+                const longitudeRight = longitudeLeft + tileWidthDeg;
+                const latitudeTop = 90 - row * tileHeightDeg;
+                const latitudeBottom = latitudeTop - tileHeightDeg;
+
+                const p1 = sphericalToPixel(longitudeLeft, latitudeTop, width2d, height2d);
+                const p2 = sphericalToPixel(longitudeRight, latitudeBottom, width2d, height2d);
+
+                ctx2d.fillStyle = fillColor;
+                ctx2d.fillRect(p1.x, p1.y, p2.x - p1.x, p2.y - p1.y);
+            }
+
+            // Draw the viewport boundary polygon, handling antimeridian wraparound (2D view)
+            function drawViewportBoundary2D(points) {
+                if (points.length < 2) return;
+
+                ctx2d.strokeStyle = 'blue';
+                ctx2d.lineWidth = 2;
+                ctx2d.beginPath();
+
+                // We'll split the polygon into segments that do not cross the antimeridian
+                let startIndex = 0;
+                for (let i = 1; i < points.length; i++) {
+                    const lon1 = points[i-1].longitude;
+                    const lon2 = points[i].longitude;
+                    // Check if the segment crosses the antimeridian (jump > 180 or < -180)
+                    if (Math.abs(lon2 - lon1) > 180) {
+                        // Draw the segment from startIndex to i-1
+                        for (let j = startIndex; j < i; j++) {
+                            const p = sphericalToPixel(points[j].longitude, points[j].latitude, width2d, height2d);
+                            if (j === startIndex) {
+                                ctx2d.moveTo(p.x, p.y);
+                            } else {
+                                ctx2d.lineTo(p.x, p.y);
+                            }
+                        }
+                        ctx2d.stroke();
+                        ctx2d.beginPath();
+                        startIndex = i;
+                    }
+                }
+                // Draw the last segment
+                for (let j = startIndex; j < points.length; j++) {
+                    const p = sphericalToPixel(points[j].longitude, points[j].latitude, width2d, height2d);
+                    if (j === startIndex) {
+                        ctx2d.moveTo(p.x, p.y);
+                    } else {
+                        ctx2d.lineTo(p.x, p.y);
+                    }
+                }
+                ctx2d.stroke();
+            }
+
+            // Draw wireframe sphere (3D view)
+            function drawWireframeSphere() {
+                ctx3d.strokeStyle = '#cccccc';
+                ctx3d.lineWidth = 1;
+
+                // Draw latitude lines (horizontal circles)
+                const latLines = 16; // number of latitude lines
+                for (let i = 0; i <= latLines; i++) {
+                    const lat = -90 + i * (180 / latLines); // -90 to 90 degrees
+                    const latRad = degToRad(lat);
+                    const radius = Math.cos(latRad); // radius of this latitude circle
+                    const y = Math.sin(latRad); // height
+
+                    ctx3d.beginPath();
+                    const lonLines = 32; // number of longitude segments
+                    for (let j = 0; j <= lonLines; j++) {
+                        const lon = j * (360 / lonLines); // 0 to 360 degrees
+                        const lonRad = degToRad(lon);
+                        const x = radius * Math.cos(lonRad);
+                        const z = radius * Math.sin(lonRad);
+                        const projected = project3DTo2D(x, y, z);
+                        if (j === 0) {
+                            ctx3d.moveTo(projected.x, projected.y);
+                        } else {
+                            ctx3d.lineTo(projected.x, projected.y);
+                        }
+                    }
+                    ctx3d.stroke();
+                }
+
+                // Draw longitude lines (vertical semi-circles)
+                const lonLines = 24; // number of longitude lines
+                for (let i = 0; i < lonLines; i++) {
+                    const lon = i * (360 / lonLines); // 0 to 360 degrees
+                    const lonRad = degToRad(lon);
+
+                    ctx3d.beginPath();
+                    const latSteps = 32; // number of latitude steps
+                    for (let j = 0; j <= latSteps; j++) {
+                        const lat = -90 + j * (180 / latSteps); // -90 to 90 degrees
+                        const latRad = degToRad(lat);
+                        const x = Math.cos(latRad) * Math.cos(lonRad);
+                        const y = Math.sin(latRad);
+                        const z = Math.cos(latRad) * Math.sin(lonRad);
+                        const projected = project3DTo2D(x, y, z);
+                        if (j === 0) {
+                            ctx3d.moveTo(projected.x, projected.y);
+                        } else {
+                            ctx3d.lineTo(projected.x, projected.y);
+                        }
+                    }
+                    ctx3d.stroke();
+                }
+            }
+
+            // Draw spherical cap (viewport) in 3D view
+            function drawSphericalCap3D(points) {
+                if (points.length < 3) return;
+
+                // Project all points to 2D
+                const projectedPoints = points.map(p => project3DTo2D(p.x, p.y, p.z));
+
+                // Draw filled polygon with transparency
+                ctx3d.fillStyle = 'rgba(0, 100, 255, 0.3)';
+                ctx3d.beginPath();
+                ctx3d.moveTo(projectedPoints[0].x, projectedPoints[0].y);
+                for (let i = 1; i < projectedPoints.length; i++) {
+                    ctx3d.lineTo(projectedPoints[i].x, projectedPoints[i].y);
+                }
+                ctx3d.closePath();
+                ctx3d.fill();
+
+                // Draw outline
+                ctx3d.strokeStyle = 'blue';
+                ctx3d.lineWidth = 2;
+                ctx3d.beginPath();
+                ctx3d.moveTo(projectedPoints[0].x, projectedPoints[0].y);
+                for (let i = 1; i < projectedPoints.length; i++) {
+                    ctx3d.lineTo(projectedPoints[i].x, projectedPoints[i].y);
+                }
+                ctx3d.closePath();
+                ctx3d.stroke();
+            }
+
+            // Draw center point in 3D view
+            function drawCenterPoint3D(yaw, pitch) {
+                const centerVector = yawPitchToVector(yaw, pitch);
+                const projected = project3DTo2D(centerVector.x, centerVector.y, centerVector.z);
+                ctx3d.fillStyle = 'red';
+                ctx3d.beginPath();
+                ctx3d.arc(projected.x, projected.y, 4, 0, 2 * Math.PI);
+                ctx3d.fill();
+                ctx3d.strokeStyle = 'darkred';
+                ctx3d.lineWidth = 2;
+                ctx3d.beginPath();
+                ctx3d.moveTo(projected.x - 4, projected.y - 4);
+                ctx3d.lineTo(projected.x + 4, projected.y + 4);
+                ctx3d.moveTo(projected.x + 4, projected.y - 4);
+                ctx3d.lineTo(projected.x - 4, projected.y + 4);
+                ctx3d.stroke();
+            }
+
+            // Main draw function
+            function draw() {
+                // ===== 2D View (Equirectangular) =====
+                ctx2d.clearRect(0, 0, width2d, height2d);
+                ctx2d.fillStyle = '#f8f8f8';
+                ctx2d.fillRect(0, 0, width2d, height2d);
+
+                // Read control values
+                const yaw = parseFloat(yawSlider.value);
+                const pitch = parseFloat(pitchSlider.value);
+                const roll = parseFloat(rollSlider.value);
+                const fovRadius = parseFloat(fovSlider.value);
+                const rows = parseInt(rowsInput.value);
+                const cols = parseInt(colsInput.value);
+                const isCircular = circularCheckbox.checked;
+
+                // Draw background grid (2D)
+                drawGrid2D();
+
+                // Compute viewport center (2D)
+                const centerVector = yawPitchToVector(yaw, pitch);
+                const centerSpherical = vectorToSpherical(centerVector.x, centerVector.y, centerVector.z);
+                const centerLon = centerSpherical.longitude;
+                const centerLat = centerSpherical.latitude;
+
+                // Draw center point (2D)
+                drawX2D(centerLon, centerLat, 4, 'red');
+                centerLonLatSpan.textContent = `(${centerLon.toFixed(2)}°, ${centerLat.toFixed(2)}°)`;
+
+                // Update grid size readout
+                gridSizeSpan.textContent = `${rows} rows × ${cols} cols`;
+
+                // Compute viewport rim points (2D)
+                const rimPoints2D = traceViewportRim(yaw, pitch, roll, fovRadius, isCircular ? 'circular' : 'rectangular');
+
+                // Draw viewport boundary (2D)
+                drawViewportBoundary2D(rimPoints2D);
+
+                // Check each tile for visibility and draw highlighted tiles (2D)
+                const tilesInViewport = [];
+                for (let row = 0; row < rows; row++) {
+                    for (let col = 0; col < cols; col++) {
+                        // Compute tile center longitude and latitude
+                        const tileWidthDeg = 360 / cols;
+                        const tileHeightDeg = 180 / rows;
+                        const tileLon = -180 + (col + 0.5) * tileWidthDeg;
+                        const tileLat = 90 - (row + 0.5) * tileHeightDeg;
+
+                        if (isTileInViewport(tileLon, tileLat, centerLon, centerLat, fovRadius, isCircular ? 'circular' : 'rectangular', yaw, pitch, roll)) {
+                            const tileNumber = row * cols + col + 1;
+                            tilesInViewport.push(tileNumber);
+                            drawTile2D(row, col, 'rgba(0, 0, 255, 0.2)');
+                        }
+                    }
+                }
+
+                // Update tile numbers readout
+                tileCountSpan.textContent = tilesInViewport.length;
+                if (tilesInViewport.length === 0) {
+                    tileNumbersSpan.textContent = 'None';
+                } else {
+                    tileNumbersSpan.textContent = tilesInViewport.join(', ');
+                }
+
+                // ===== 3D View (Spherical Cap) =====
+                ctx3d.clearRect(0, 0, width3d, height3d);
+                ctx3d.fillStyle = '#f0f0f0';
+                ctx3d.fillRect(0, 0, width3d, height3d);
+
+                // Draw wireframe sphere
+                drawWireframeSphere();
+
+                // Compute viewport rim points (3D)
+                const rimPoints3D = traceViewportRim3D(yaw, pitch, roll, fovRadius, isCircular ? 'circular' : 'rectangular');
+
+                // Draw spherical cap (3D)
+                drawSphericalCap3D(rimPoints3D);
+
+                // Draw center point (3D)
+                drawCenterPoint3D(yaw, pitch);
+            }
+
+            // Initial draw
+            draw();
+        })();
+    </script>
+</body>
+</html>
